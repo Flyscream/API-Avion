@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SearchArea Flight Locator</title>
+    <link rel="stylesheet" href="https://searcharea.ddns.net/styles.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+        #map { height: 100vh; width: 100vw; position: absolute; top: 0; left: 0; z-index: 0; }
+        .leaflet-popup-content { font-size: 14px; }
+        #search-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+        }
+        #search-input {
+            padding: 5px;
+            width: 200px;
+            border: none;
+            border-radius: 5px;
+            outline: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="search-container">
+        <input type="text" id="search-input" placeholder="Rechercher immatricule">
+    </div>
+    <div id="map"></div>
+
+    <script>
+        const map = L.map('map').setView([48.8566, 2.3522], 6);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        const airplaneIcon = L.icon({
+            iconUrl: 'avion.png',
+            iconSize: [15, 15],
+            iconAnchor: [15, 15]
+        });
+
+        let airplaneMarkers = [];
+        let flightData = [];
+
+        async function fetchAndDisplayAirplanes() {
+            try {
+                const response = await fetch('fetch_airplanes.php');
+                if (!response.ok) throw new Error(`HTTP error! Status: ${response.status}`);
+                const data = await response.json();
+
+                airplaneMarkers.forEach(marker => map.removeLayer(marker));
+                airplaneMarkers = [];
+                flightData = data.states || [];
+
+                flightData.forEach(state => {
+                    const [icao, callsign, country, , , longitude, latitude, altitude, , velocity, , , , heading] = state;
+                    if (latitude && longitude) {
+                        const marker = L.marker([latitude, longitude], { icon: airplaneIcon }).bindPopup(`
+                            <b>Code ICAO :</b> ${icao || "N/A"}<br>
+                            <b>Callsign :</b> ${callsign || "N/A"}<br>
+                            <b>Pays :</b> ${country || "N/A"}<br>
+                            <b>Altitude :</b> ${altitude ? altitude.toFixed(2) + " m" : "N/A"}<br>
+                            <b>Vitesse :</b> ${velocity ? velocity.toFixed(2) + " m/s" : "N/A"}<br>
+                            <b>Cap :</b> ${heading ? heading.toFixed(2) + "°" : "N/A"}
+                        `).addTo(map);
+                        airplaneMarkers.push(marker);
+                    }
+                });
+            } catch (error) {
+                console.error("Erreur lors de la récupération des données :", error);
+            }
+        }
+
+        document.getElementById("search-input").addEventListener("input", function() {
+            const searchTerm = this.value.trim().toUpperCase();
+            if (!searchTerm) return;
+            
+            const flight = flightData.find(f => f[0] === searchTerm || f[1].trim() === searchTerm);
+            if (flight) {
+                const [, callsign, , , , longitude, latitude] = flight;
+                map.setView([latitude, longitude], 10);
+            }
+        });
+
+        setInterval(fetchAndDisplayAirplanes, 3000);
+        fetchAndDisplayAirplanes();
+    </script>
+</body>
+</html>
